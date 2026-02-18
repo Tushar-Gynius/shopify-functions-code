@@ -1,2 +1,2 @@
 # shopify-functions-code
-Shopify Functions - Functions Logic Code
+Shopify Functions – Custom Logic Implementation Guide
