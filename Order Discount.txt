@@ -1,0 +1,131 @@
+// @ts-check
+import { DiscountApplicationStrategy } from "../generated/api";
+ 
+/**
+ * @typedef {import("../generated/api").RunInput} RunInput
+ * @typedef {import("../generated/api").FunctionRunResult} FunctionRunResult
+ * @typedef {import("../generated/api").Target} Target
+ * @typedef {import("../generated/api").ProductVariant} ProductVariant
+ * @typedef {import("../generated/api").Discount} Discount
+ *
+ */
+ 
+/**
+ * @type {FunctionRunResult}
+ */
+
+const EMPTY_DISCOUNT = {
+  discountApplicationStrategy: DiscountApplicationStrategy.First,
+  discounts: [],
+};
+ 
+/**
+ * @param {RunInput} input
+ * @returns {FunctionRunResult}
+ */
+
+export function run(input) {
+  const lines = input?.cart?.lines;
+  const subtotal = parseFloat(input?.cart?.cost?.totalAmount?.amount);
+  let totalQuantity = 0;
+  let cartQuantity = 0;
+
+  lines.forEach((item) => {
+    cartQuantity += item?.quantity;
+    
+    var itemAmount = parseFloat(item.cost.amountPerQuantity.amount);
+    if(itemAmount >= 700.00) {
+      totalQuantity += 1;
+    }
+  });
+  
+  if(totalQuantity === 3 && cartQuantity === 3) {
+    var targets = lines.filter((line) => line?.merchandise?.__typename === "ProductVariant").map((line) => {
+      const variant = /** @type {ProductVariant} */ (line?.merchandise);
+
+      return /** @type {Target} */ ({
+        productVariant: {
+          id: variant.id,
+        }
+      });
+    });
+   
+    if(!targets.length) {
+      return EMPTY_DISCOUNT;
+    }
+
+    return {
+      discounts: [
+        {
+          targets: targets,
+          value: {
+            fixedAmount: {
+              amount: (subtotal - 999.00)
+            }
+          },
+          message: "Buy 3 Product (1 Quantity of Each) At 999"
+        }
+      ],
+      discountApplicationStrategy: DiscountApplicationStrategy.First
+    }
+  }
+  return EMPTY_DISCOUNT;
+};
+
+------------------------------------------------------------------------------------------
+
+GRAPHQL FILE:
+
+query RunInput {
+  cart {
+    lines {
+      id
+      quantity
+      cost {
+        amountPerQuantity {
+          amount
+          currencyCode
+        }
+      }
+      merchandise {
+        __typename
+        ... on ProductVariant {
+          id
+        }
+      }
+    }
+    cost {
+      totalAmount {
+        amount
+      }
+    }
+  }
+}
+
+----------------------------------------------------------------------------------------
+
+TOML FILE:
+
+# Learn more about configuring your app at https://shopify.dev/docs/apps/tools/cli/configuration
+
+client_id = "2f9eb22ab809d32c79593055a8e83b3c"
+name = "order-discounts"
+handle = "order-discounts-4"
+application_url = "https://shopify.dev/apps/default-app-home"
+embedded = true
+
+[build]
+include_config_on_deploy = true
+
+[webhooks]
+api_version = "2025-04"
+
+[access_scopes]
+# Learn more at https://shopify.dev/docs/apps/tools/cli/configuration#access_scopes
+scopes = "write_discounts, write_orders"
+
+[auth]
+redirect_urls = [ "https://shopify.dev/apps/default-app-home/api/auth" ]
+
+[pos]
+embedded = false

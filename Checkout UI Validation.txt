@@ -1,0 +1,589 @@
+import React, { useState, useEffect } from 'react';
+import { reactExtension, useEmail, usePhone, useShippingAddress, useApplyShippingAddressChange, useBuyerJourneyIntercept } from '@shopify/ui-extensions-react/checkout';
+
+export default reactExtension(
+  'purchase.checkout.block.render',
+  () => <Extension />,
+);
+
+function Extension() {
+  const [pincode, setPincode] = useState();
+  const addressChange = useApplyShippingAddressChange();
+  const Email = useEmail();
+  const Mobile = usePhone();
+  const ShippingAddress = useShippingAddress();
+  const { countryCode, firstName: fstName, lastName: lstName, address1: shippingAddress, city, zip: zipCode, phone: mobileNumber } = ShippingAddress;
+
+  // Validate Function
+  const validateField = (value, regex, errorMessage, target) => {
+    const length = value.replace(/[, ]/g, '').length;
+    return length === 0 || !regex.test(value)
+      ? {
+          behavior: 'block',
+          reason: errorMessage,
+          errors: [{ message: errorMessage, target }],
+        }
+      : { behavior: 'allow' };
+  };
+
+  // Autofill City & State Based on Zipcode
+  useEffect(() => {
+    async function autoFill(zipCode) {
+      try {
+        const response = await fetch(`https://apps.hulsecure.in/v2/pincode?pincode=${zipCode}`);
+        const dataAPI = await response.json();
+        if (dataAPI.success) {
+          setPincode(dataAPI.data[0]);
+        }
+      } catch (error) {
+        console.error('Error:', error);
+      }
+    }
+
+    if (zipCode && zipCode.length === 6) {
+      autoFill(zipCode);
+    }
+  }, [zipCode]);
+
+  useEffect(() => {
+    if (pincode) {
+      addressChange({
+        type: 'updateShippingAddress',
+        address: { provinceCode: pincode.StateName, city: pincode.District },
+      });
+    }
+  }, [pincode]);
+
+  // Validation for Email, Mobile, and Required Fields
+  useBuyerJourneyIntercept(({ canBlockProgress }) => {
+    if (Mobile) {
+      const mobileRegex = /^[6789][0-9]{4}([ ]?)[0-9]{5}$/;
+      return validateField(Mobile, mobileRegex, 'Invalid Mobile Number', '$.cart.buyerIdentity.phone');
+    } else if (Email) {
+      const emailRegex = /^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,12}$/i;
+      return validateField(Email, emailRegex, 'Invalid Email Address', '$.cart.buyerIdentity.email');
+    } else {
+      return {
+        behavior: 'block',
+        reason: 'Email or Mobile Number is Empty',
+        errors: [{ message: 'Email or Mobile Number is Empty' }],
+      };
+    }
+  });
+
+  // Country Validation (Only for "IN")
+  useBuyerJourneyIntercept(({ canBlockProgress }) => {
+    return countryCode !== 'IN'
+      ? {
+          behavior: 'block',
+          reason: 'Invalid Country',
+          errors: [{ message: 'Sorry, We can Ship Only in INDIA', target: '$.cart.deliveryGroups[0].deliveryAddress.countryCode' }],
+        }
+      : { behavior: 'allow' };
+  });
+
+  // First Name Validation
+  useBuyerJourneyIntercept(({ canBlockProgress }) => {
+    return fstName ? validateField(fstName, /^[A-Za-z]*$/, 'Invalid First Name', '$.cart.deliveryGroups[0].deliveryAddress.firstName') : {
+      behavior: 'block',
+      reason: 'First Name is Empty',
+      errors: [{ message: 'First Name is Empty', target: '$.cart.deliveryGroups[0].deliveryAddress.firstName' }],
+    };
+  });
+
+  // Last Name Validation
+  useBuyerJourneyIntercept(({ canBlockProgress }) => {
+    return lstName ? validateField(lstName, /^[A-Za-z]*$/, 'Invalid Last Name', '$.cart.deliveryGroups[0].deliveryAddress.lastName') : {
+      behavior: 'block',
+      reason: 'Last Name is Empty',
+      errors: [{ message: 'Last Name is Empty', target: '$.cart.deliveryGroups[0].deliveryAddress.lastName' }],
+    };
+  });
+
+  // Address Validation
+  useBuyerJourneyIntercept(({ canBlockProgress }) => {
+    return shippingAddress ? validateField(shippingAddress, /^[a-zA-Z0-9\/#\-_,. ]+$/, 'Invalid Address', '$.cart.deliveryGroups[0].deliveryAddress.address1') : {
+      behavior: 'block',
+      reason: 'Address is Empty',
+      errors: [{ message: 'Address is Empty', target: '$.cart.deliveryGroups[0].deliveryAddress.address1' }],
+    };
+  });
+
+  // City Name Validation
+  useBuyerJourneyIntercept(({ canBlockProgress }) => {
+    return city ? validateField(city, /^[A-Za-z ]*(?<!\.{4})[A-Za-z ]*$/, 'Invalid City Name', '$.cart.deliveryGroups[0].deliveryAddress.city') : {
+      behavior: 'block',
+      reason: 'City Name is Empty',
+      errors: [{ message: 'City Name is Empty', target: '$.cart.deliveryGroups[0].deliveryAddress.city' }],
+    };
+  });
+
+  // Zipcode Validation
+  useBuyerJourneyIntercept(({ canBlockProgress }) => {
+    const zipCodeRegex = /^[1-9][0-9]{5}$/;
+    return zipCode ? validateField(zipCode, zipCodeRegex, 'Invalid Zipcode', '$.cart.deliveryGroups[0].deliveryAddress.postalCode') : {
+      behavior: 'block',
+      reason: 'Zipcode is Empty',
+      errors: [{ message: 'Zipcode is Empty', target: '$.cart.deliveryGroups[0].deliveryAddress.postalCode' }],
+    };
+  });
+
+  // Mobile Number Validation
+  useBuyerJourneyIntercept(({ canBlockProgress }) => {
+    const mobileNumberRegex = /^[6789][0-9]{4}([ ]?)[0-9]{5}$/;
+    return mobileNumber ? validateField(mobileNumber, mobileNumberRegex, 'Invalid Mobile Number', '$.cart.deliveryGroups[0].deliveryAddress.phone') : {
+      behavior: 'block',
+      reason: 'Mobile Number is Empty',
+      errors: [{ message: 'Mobile Number is Empty', target: '$.cart.deliveryGroups[0].deliveryAddress.phone' }],
+    };
+  });
+
+  return null;
+}
+
+-------------------------------------------------------------------------------------------
+
+// import React, {useState, useEffect} from 'react';
+// import { reactExtension, useEmail, usePhone, useShippingAddress, useApplyShippingAddressChange, useBuyerJourneyIntercept, } from '@shopify/ui-extensions-react/checkout';
+
+// export default reactExtension(
+//   'purchase.checkout.block.render',
+//   () => <Extension />,
+// );
+
+// function Extension() {
+//   const [pincode, setPincode] = useState();
+//   const addressChange = useApplyShippingAddressChange();
+//   const Email = useEmail();
+//   const Mobile = usePhone();
+//   const ShippingAddress = useShippingAddress();
+//   const countryCode = ShippingAddress.countryCode;
+//   const fstName = ShippingAddress.firstName;
+//   const lstName = ShippingAddress.lastName;
+//   const shippingAddress = ShippingAddress.address1;
+//   const cityName = ShippingAddress.city;
+//   const zipCode = ShippingAddress.zip;
+//   const mobileNumber = ShippingAddress.phone;
+
+//   // Autofill City & State Name
+//   useEffect(() => {
+//     async function autoFill(zipCode) {
+//       return await fetch(`https://apps.hulsecure.in/v2/pincode?pincode=${zipCode}`)
+//       .then((response) => {
+//         return response.json();
+//       })
+//       .then((dataAPI) => {
+//         if(dataAPI.success === true) {
+//           setPincode(dataAPI.data[0]);
+//         }
+//       })
+//       .catch((error) => {
+//         console.error("Error:", error);
+//       });
+//     }
+//     if(zipCode !== undefined && zipCode !== null && zipCode.length === 6) {
+//       autoFill(zipCode);
+//     }
+//   }, [zipCode, setPincode]);
+
+//   useEffect(() => {
+//     if(pincode !== undefined) {
+//       const data = addressChange({
+//         type: "updateShippingAddress",
+//         address: { provinceCode: pincode.StateName, city: pincode.District, },
+//       });
+//     }
+//   }, [pincode]);
+
+//   // Email or Mobile Number Validation
+//   if(Mobile !== undefined) {
+//     let mobileLength = Mobile.replace(/[, ]/g, "").length;
+//     let mobileRegex = /^[6789][0-9]{4}([ ]?)[0-9]{5}$/;
+
+//     useBuyerJourneyIntercept(({ canBlockProgress }) => {
+//       return(mobileLength === 0 && mobileRegex.test(Mobile) === true) || (mobileLength === 0 && mobileRegex.test(Mobile) === false) || (mobileLength !== 0 && mobileRegex.test(Mobile) === false)
+//       ? {
+//           behavior: "block",
+//           reason: "Invalid Mobile Number",
+//           errors: [
+//             {
+//               message: "Invalid Mobile Number",
+//               target: "$.cart.buyerIdentity.phone",
+//             },
+//             {
+//               message: "Invalid Mobile Number",
+//             },
+//           ],
+//         }
+//       : {
+//           behavior: "allow",
+//         };
+//     });
+//   }else if(Email !== undefined){
+//     let emailLength = Email.replace(/[, ]/g, "").length;
+//     let emailRegex = /^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,12}$/i;
+
+//     useBuyerJourneyIntercept(({ canBlockProgress }) => {
+//       return(emailLength === 0 && emailRegex.test(Mobile) === true) || (emailLength === 0 && emailRegex.test(Mobile) === false) || (emailLength !== 0 && emailRegex.test(Mobile) === false)
+//       ? {
+//           behavior: "block",
+//           reason: "Invalid Email Address",
+//           errors: [
+//             {
+//               message: "Invalid Email Address",
+//               target: "$.cart.buyerIdentity.email",
+//             },
+//             {
+//               message: "Invalid Email Address",
+//             },
+//           ],
+//         }
+//       : {
+//           behavior: "allow",
+//         };
+//     });
+//   }else if(Mobile === undefined && Email === undefined) {
+//     useBuyerJourneyIntercept(({ canBlockProgress }) => {
+//       return {
+//         behavior: "block",
+//         reason: "Email or Mobile Number is Empty",
+//         errors: [
+//           {
+//             message: "Email or Mobile Number is Empty",
+//           },
+//         ],
+//       }
+//     });
+//   }
+
+//   // Country Validation
+//   useBuyerJourneyIntercept(({ canBlockAdressProgress }) => {
+//     return countryCode !== "IN"
+//     ? {
+//         behavior: "block",
+//         reason: "Invalid Country",
+//         errors: [
+//           {
+//             message: "Sorry, We can Ship Only in INDIA",
+//             target: "$.cart.deliveryGroups[0].deliveryAddress.countryCode",
+//           },
+//           {
+//             message: "Sorry, We can Ship Only in INDIA",
+//           },
+//         ],
+//       }
+//     : {
+//         behavior: "allow",
+//       };
+//   });
+  
+//   // First Name Validation
+//   if(fstName !== undefined) {
+//     let fstNameLength = fstName.replace(/[, ]/g, "").length;
+//     let fstNameRegex = /^[A-Za-z]*$/;
+
+//     useBuyerJourneyIntercept(({ canBlockProgress }) => {
+//       return(fstNameLength === 0 && fstNameRegex.test(fstName) === true) || (fstNameLength === 0 && fstNameRegex.test(fstName) === false) || (fstNameLength !== 0 && fstNameRegex.test(fstName) === false)
+//       ? {
+//           behavior: "block",
+//           reason: "Invalid First Name",
+//           errors: [
+//             {
+//               message: "Invalid First Name",
+//               target: "$.cart.deliveryGroups[0].deliveryAddress.firstName",
+//             },
+//             {
+//               message: "Invalid First Name",
+//             },
+//           ],
+//         }
+//       : {
+//           behavior: "allow",
+//         };
+//     });
+//   }else if(fstName === undefined) {
+//     useBuyerJourneyIntercept(({ canBlockProgress }) => {
+//       return {
+//         behavior: "block",
+//         reason: "First Name is Empty",
+//         errors: [
+//           {
+//             message: "First Name is Empty",
+//             target: "$.cart.deliveryGroups[0].deliveryAddress.firstName",
+//           },
+//           {
+//             message: "First Name is Empty",
+//           },
+//         ],
+//       }
+//     });
+//   }
+
+//   // Last Name Validation
+//   if(lstName !== undefined) {
+//     let lstNameLength = lstName.replace(/[, ]/g, "").length;
+//     let lstNameRegex = /^[A-Za-z]*$/;
+
+//     useBuyerJourneyIntercept(({ canBlockProgress }) => {
+//       return(lstNameLength === 0 && lstNameRegex.test(lstName) === true) || (lstNameLength === 0 && lstNameRegex.test(lstName) === false) || (lstNameLength !== 0 && lstNameRegex.test(lstName) === false)
+//       ? {
+//           behavior: "block",
+//           reason: "Invalid Last Name",
+//           errors: [
+//             {
+//               message: "Invalid Last Name",
+//               target: "$.cart.deliveryGroups[0].deliveryAddress.lastName",
+//             },
+//             {
+//               message: "Invalid Last Name",
+//             },
+//           ],
+//         }
+//       : {
+//           behavior: "allow",
+//         };
+//     });
+//   }else if(lstName === undefined) {
+//     useBuyerJourneyIntercept(({ canBlockProgress }) => {
+//       return {
+//         behavior: "block",
+//         reason: "Last Name is Empty",
+//         errors: [
+//           {
+//             message: "Last Name is Empty",
+//             target: "$.cart.deliveryGroups[0].deliveryAddress.lastName",
+//           },
+//           {
+//             message: "Last Name is Empty",
+//           },
+//         ],
+//       }
+//     });
+//   }
+
+//   // Address Validation
+//   if(shippingAddress !== undefined) {
+//     var addressLength = shippingAddress.replace(/[ ]/g, "").length;
+//     var addressRegex = /^[a-zA-Z0-9\/#\-_,. ]+$/;
+
+//     useBuyerJourneyIntercept(({ canBlockProgress }) => {
+//       return(addressLength === 0 && addressRegex.test(shippingAddress) === true) || (addressLength === 0 && addressRegex.test(shippingAddress) === false) || (addressLength !== 0 && addressRegex.test(shippingAddress) === false) || (addressLength < 15 && addressRegex.test(shippingAddress) === true)
+//       ? {
+//           behavior: "block",
+//           reason: "Invalid Address",
+//           errors: [
+//             {
+//               message: "Invalid Address",
+//               target: "$.cart.deliveryGroups[0].deliveryAddress.address1",
+//             },
+//             {
+//               message: "Invalid Address",
+//             },
+//           ],
+//         }
+//       : {
+//           behavior: "allow",
+//         };
+//     });
+//   }else if(shippingAddress === undefined) {
+//     useBuyerJourneyIntercept(({ canBlockProgress }) => {
+//       return {
+//         behavior: "block",
+//         reason: "Address is Empty",
+//         errors: [
+//           {
+//             message: "Address is Empty",
+//             target: "$.cart.deliveryGroups[0].deliveryAddress.address1",
+//           },
+//           {
+//             message: "Address is Empty",
+//           },
+//         ],
+//       };
+//     });
+//   }
+
+//   // City Name Validation
+//   if(cityName !== undefined) {
+//     var cityNameLength = cityName.replace(/[ ]/g, "").length;
+//     var cityNameRegex = /^[A-Za-z ]*(?<!\.{4})[A-Za-z ]*$/;
+
+//     useBuyerJourneyIntercept(({ canBlockProgress }) => {
+//       return(cityNameLength === 0 && cityNameRegex.test(cityName) === true) || (cityNameLength === 0 && cityNameRegex.test(cityName) === false) || (cityNameLength !== 0 && cityNameRegex.test(cityName) === false)
+//       ? {
+//           behavior: "block",
+//           reason: "Invalid City Name",
+//           errors: [
+//             {
+//               message: "Invalid City Name",
+//               target: "$.cart.deliveryGroups[0].deliveryAddress.city",
+//             },
+//             {
+//               message: "Invalid City Name",
+//             },
+//           ],
+//         }
+//       : {
+//           behavior: "allow",
+//         };
+//     });
+//   }else if(cityName === undefined) {
+//     useBuyerJourneyIntercept(({ canBlockProgress }) => {
+//       return {
+//         behavior: "block",
+//         reason: "City Name is Empty",
+//         errors: [
+//           {
+//             message: "City Name is Empty",
+//             target: "$.cart.deliveryGroups[0].deliveryAddress.city",
+//           },
+//           {
+//             message: "City Name is Empty",
+//           },
+//         ],
+//       };
+//     });
+//   }
+
+//   // Zipcode Validation
+//   if(zipCode !== undefined) {
+//     var zipCodeLength = zipCode.replace(/[ ]/g, "").length;
+//     var zipCodeRegex = /^[1-9][0-9]{5}$/;
+
+//     useBuyerJourneyIntercept(({ canBlockProgress }) => {
+//       return(zipCodeLength === 0 && zipCodeRegex.test(zipCode) === true) || (zipCodeLength === 0 && zipCodeRegex.test(zipCode) === false) || (zipCodeLength !== 0 && zipCodeRegex.test(zipCode) === false)
+//       ? {
+//           behavior: "block",
+//           reason: "Invalid Zipcode",
+//           errors: [
+//             {
+//               message: "Invalid Zipcode",
+//               target: "$.cart.deliveryGroups[0].deliveryAddress.postalCode",
+//             },
+//             {
+//               message: "Invalid Zipcode",
+//             },
+//           ],
+//         }
+//       : {
+//           behavior: "allow",
+//         };
+//     });
+//   }else if(zipCode === undefined) {
+//     useBuyerJourneyIntercept(({ canBlockProgress }) => {
+//       return {
+//         behavior: "block",
+//         reason: "Zipcode is Empty",
+//         errors: [
+//           {
+//             message: "Zipcode is Empty",
+//             target: "$.cart.deliveryGroups[0].deliveryAddress.postalCode",
+//           },
+//           {
+//             message: "Zipcode is Empty",
+//           },
+//         ],
+//       };
+//     });
+//   }
+
+//   // Mobile Number Validation
+//   if(mobileNumber !== undefined) {
+//     var mobileNumberLength = mobileNumber.replace(/[ ]/g, "").length;
+//     var mobileNumberRegex = mobileRegex = /^[6789][0-9]{4}([ ]?)[0-9]{5}$/;
+
+//     useBuyerJourneyIntercept(({ canBlockProgress }) => {
+//       return(mobileNumberLength === 0 && mobileNumberRegex.test(mobileNumber) === true) || (mobileNumberLength === 0 && mobileNumberRegex.test(mobileNumber) === false) || (mobileNumberLength !== 0 && mobileNumberRegex.test(mobileNumber) === false)
+//       ? {
+//           behavior: "block",
+//           reason: "Invalid Mobile Number",
+//           errors: [
+//             {
+//               message: "Invalid Mobile Number",
+//               target: "$.cart.deliveryGroups[0].deliveryAddress.phone",
+//             },
+//             {
+//               message: "Invalid Mobile Number",
+//             },
+//           ],
+//         }
+//       : {
+//           behavior: "allow",
+//         };
+//     });
+//   }else if(mobileNumber === undefined) {
+//     useBuyerJourneyIntercept(({ canBlockProgress }) => {
+//       return {
+//         behavior: "block",
+//         reason: "Mobile Number is Empty",
+//         errors: [
+//           {
+//             message: "Mobile Number is Empty",
+//             target: "$.cart.deliveryGroups[0].deliveryAddress.phone",
+//           },
+//           {
+//             message: "Mobile Number is Empty",
+//           },
+//         ],
+//       };
+//     });
+//   }
+//   return null;
+// }
+
+------------------------------------------------------------------------------------------
+
+TOML FILE:
+
+# Learn more about configuring your checkout UI extension:
+# https://shopify.dev/api/checkout-extensions/checkout/configuration
+
+# The version of APIs your extension will receive. Learn more:
+# https://shopify.dev/docs/api/usage/versioning
+api_version = "2025-04"
+
+[[extensions]]
+name = "checkout-validations"
+handle = "checkout-validations"
+type = "ui_extension"
+
+# Controls where in Shopify your extension will be injected,
+# and the file that contains your extension’s source code. Learn more:
+# https://shopify.dev/docs/api/checkout-ui-extensions/unstable/extension-targets-overview
+
+[[extensions.targeting]]
+module = "./src/Checkout.jsx"
+target = "purchase.checkout.block.render"
+
+[extensions.capabilities]
+# Gives your extension access to directly query Shopify’s storefront API.
+# https://shopify.dev/docs/api/checkout-ui-extensions/unstable/configuration#api-access
+api_access = true
+block_progress = true
+
+# Gives your extension access to make external network calls, using the
+# JavaScript `fetch()` API. Learn more:
+# https://shopify.dev/docs/api/checkout-ui-extensions/unstable/configuration#network-access
+network_access = true
+
+# Loads metafields on checkout resources, including the cart,
+# products, customers, and more. Learn more:
+# https://shopify.dev/docs/api/checkout-ui-extensions/unstable/configuration#metafields
+
+# [[extensions.metafields]]
+# namespace = "my_namespace"
+# key = "my_key"
+# [[extensions.metafields]]
+# namespace = "my_namespace"
+# key = "my_other_key"
+
+# Defines settings that will be collected from merchants installing
+# your extension. Learn more:
+# https://shopify.dev/docs/api/checkout-ui-extensions/unstable/configuration#settings-definition
+
+# [extensions.settings]
+# [[extensions.settings.fields]]
+# key = "banner_title"
+# type = "single_line_text_field"
+# name = "Banner title"
+# description = "Enter a title for the banner"

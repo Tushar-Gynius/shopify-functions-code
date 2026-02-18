@@ -1,0 +1,106 @@
+/**
+ * @typedef {import("../generated/api").RunInput} RunInput
+ * @typedef {import("../generated/api").FunctionRunResult} FunctionRunResult
+ */
+
+/**
+ * @type {FunctionRunResult}
+ */
+
+const EMPTY_DISCOUNT = {
+  discounts: [],
+};
+
+/**
+ * @param {RunInput} input
+ * @returns {FunctionRunResult}
+ */
+
+export function run(input) {
+  const configuration = JSON.parse(
+    input?.discountNode?.metafield?.value ?? "{}"
+  );
+
+  const cartSubtotal = parseFloat(input.cart.cost.subtotalAmount.amount);
+  const deliveryGroups = input.cart.deliveryGroups;
+
+  if (cartSubtotal < 500) {
+    return EMPTY_DISCOUNT;
+  }
+
+  const discounts = [];
+
+  for (const group of deliveryGroups) {
+    for (const option of group.deliveryOptions) {
+      if (option.title === "Shipping Rate") {
+        discounts.push({
+          message: "Free Shipping",
+          targets: [
+            {
+              deliveryOption: {
+                handle: option.handle,
+              },
+            },
+          ],
+          value: {
+            percentage: {
+              value: 100.0,
+            },
+          },
+        });
+      }
+    }
+  }
+
+  return {
+    discounts,
+  };
+}
+
+-------------------------------------------------------------------------------------
+
+GRAPHQL FILE:
+
+query RunInput {
+  cart {
+    cost {
+      subtotalAmount {
+        amount
+      }
+    }
+    deliveryGroups {
+      deliveryOptions {
+        title 
+        handle
+      }
+    }
+  }
+}
+
+-----------------------------------------------------------------------------------
+
+TOML FILE:
+
+# Learn more about configuring your app at https://shopify.dev/docs/apps/tools/cli/configuration
+
+client_id = "3ae7fe28464f5afdcef3179426b760bf"
+name = "shipping-discounts"
+handle = "shipping-discounts-52"
+application_url = "https://shopify.dev/apps/default-app-home"
+embedded = true
+
+[build]
+include_config_on_deploy = true
+
+[webhooks]
+api_version = "2025-04"
+
+[access_scopes]
+# Learn more at https://shopify.dev/docs/apps/tools/cli/configuration#access_scopes
+scopes = "write_discounts, read_discounts"
+
+[auth]
+redirect_urls = [ "https://shopify.dev/apps/default-app-home/api/auth" ]
+
+[pos]
+embedded = false

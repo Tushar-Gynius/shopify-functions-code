@@ -1,0 +1,179 @@
+import { reactExtension, useSelectedPaymentOptions, useAttributes, useApplyAttributeChange } from '@shopify/ui-extensions-react/checkout';
+
+export default reactExtension(
+  'purchase.checkout.block.render',
+  () => <Extension />,
+);
+
+function Extension() {
+  const selectedOptions = useSelectedPaymentOptions();
+  const attributes = useAttributes();
+  const attributeChange = useApplyAttributeChange();
+
+  const currentAttribute = attributes.find(attribute => attribute.key === "method");
+  
+  async function changeAttribute(value) {
+    await attributeChange({
+      type: "updateAttribute",
+      key: "method",
+      value: value
+    });
+  }
+
+  if(selectedOptions.some(option => option.type === 'creditCard')) {
+    if(!currentAttribute || currentAttribute.value !== "creditCard") {
+      changeAttribute("creditCard");
+    }
+  }else {
+    if(!currentAttribute || currentAttribute.value !== "Cod") {
+      changeAttribute("Cod");
+    }
+  }
+
+  return null;
+}
+
+------------------------------------------------------------------------------------
+
+TOML FILE:
+
+# Learn more about configuring your checkout UI extension:
+# https://shopify.dev/api/checkout-extensions/checkout/configuration
+
+# The version of APIs your extension will receive. Learn more:
+# https://shopify.dev/docs/api/usage/versioning
+api_version = "2024-01"
+
+[[extensions]]
+type = "ui_extension"
+name = "handling-charge"
+handle = "handling-charge"
+
+# Controls where in Shopify your extension will be injected,
+# and the file that contains your extension’s source code. Learn more:
+# https://shopify.dev/docs/api/checkout-ui-extensions/unstable/extension-targets-overview
+
+[[extensions.targeting]]
+module = "./src/Checkout.jsx"
+target = "purchase.checkout.block.render"
+
+[extensions.capabilities]
+# Gives your extension access to directly query Shopify’s storefront API.
+# https://shopify.dev/docs/api/checkout-ui-extensions/unstable/configuration#api-access
+api_access = true
+
+# Gives your extension access to make external network calls, using the
+# JavaScript `fetch()` API. Learn more:
+# https://shopify.dev/docs/api/checkout-ui-extensions/unstable/configuration#network-access
+network_access = true
+block_progress = true
+
+# Loads metafields on checkout resources, including the cart,
+# products, customers, and more. Learn more:
+# https://shopify.dev/docs/api/checkout-ui-extensions/unstable/configuration#metafields
+
+# [[extensions.metafields]]
+# namespace = "my_namespace"
+# key = "my_key"
+# [[extensions.metafields]]
+# namespace = "my_namespace"
+# key = "my_other_key"
+
+# Defines settings that will be collected from merchants installing
+# your extension. Learn more:
+# https://shopify.dev/docs/api/checkout-ui-extensions/unstable/configuration#settings-definition
+
+# [extensions.settings]
+# [[extensions.settings.fields]]
+# key = "banner_title"
+# type = "single_line_text_field"
+# name = "Banner title"
+# description = "Enter a title for the banner"
+
+-------------------------------------------------------------------------- Cart Transform
+
+// @ts-check
+
+/**
+ * @typedef {import("../generated/api").RunInput} RunInput
+ * @typedef {import("../generated/api").FunctionRunResult} FunctionRunResult
+ * @typedef {import("../generated/api").CartOperation} CartOperation
+ */
+
+/**
+ * @type {FunctionRunResult}
+ */
+
+const NO_CHANGES = {
+  operations: [],
+};
+
+/**
+ * @param {RunInput} input
+ * @returns {FunctionRunResult}
+ */
+
+export function run(input) {
+  const {lines, attribute} = input.cart;
+  const actions = [];
+
+  if(attribute?.value === "creditCard") {
+    const targets = lines.filter((line) => line?.merchandise?.__typename === "ProductVariant").map((line) => {
+      const lastPrice = parseFloat(line?.cost?.totalAmount?.amount);
+      const newPrice = (lastPrice + ((lastPrice * 3) / 100));
+
+      return {
+        cartLineId: line.id,
+        price: {
+          adjustment: {
+            fixedPricePerUnit: {
+              amount: `${newPrice}`
+            }
+          }
+        }
+      }
+    });
+    if(targets.length) {
+      targets.forEach((line) => {
+        actions.push({
+          update: {
+            cartLineId: line.cartLineId,
+            price: line.price
+          }
+        })
+      });
+      return {operations: actions};
+    }else {
+      return NO_CHANGES;
+    }
+  }
+  return NO_CHANGES;
+};
+
+-----------------------------------------------------------------------------------------
+
+GRAPHQL FILE:
+
+query RunInput {
+  cart {
+    lines {
+      id
+      quantity
+      cost {
+        totalAmount {
+          amount
+        }
+      }
+      merchandise {
+        __typename
+        ...on ProductVariant {
+          id
+        }
+      }
+    }
+    attribute(key: "method") {
+      value
+    }
+  }
+}
+

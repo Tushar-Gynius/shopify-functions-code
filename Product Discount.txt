@@ -1,0 +1,154 @@
+// @ts-check
+import {
+  DiscountApplicationStrategy,
+} from "../generated/api";
+
+/**
+ * @typedef {import("../generated/api").RunInput} RunInput
+ * @typedef {import("../generated/api").FunctionRunResult} FunctionRunResult
+ */
+
+/**
+ * @type {FunctionRunResult}
+ */
+
+const EMPTY_DISCOUNT = {
+  discountApplicationStrategy: DiscountApplicationStrategy.Maximum,
+  discounts: [],
+};
+
+/**
+ * @param {RunInput} input
+ * @returns {FunctionRunResult}
+ */
+
+export function run(input) {
+  let totalQuantity = 0;
+  let originalTotalPrice = 0.0;
+  let totalPrice = 999.00;
+
+  input.cart.lines.forEach((item) => {
+    totalQuantity += item.quantity;
+    originalTotalPrice += parseFloat(item.cost.totalAmount.amount);
+  });
+
+  const discountPercentage = ((originalTotalPrice - totalPrice) / originalTotalPrice) * 100;
+  
+  const targets = input.cart.lines
+    .filter((line) => line?.merchandise?.__typename === "ProductVariant" && totalQuantity === 3)
+    .map((line) => {
+      const variant = /** @type {import("../generated/api").ProductVariant} */ (line.merchandise);
+      return /** @type {import("../generated/api").Target} */ ({
+        productVariant : {
+          id: variant.id
+        }
+      })
+    });
+
+  if(targets.length === 0) {
+    return EMPTY_DISCOUNT;
+  }
+
+  return {
+    discounts: [
+      {
+        targets: targets,
+        value: {
+          percentage: {
+            value: discountPercentage
+          }
+        },
+        message: "Buy 3 Quantity of Any Product At 999"
+      }
+    ],
+    discountApplicationStrategy: DiscountApplicationStrategy.All
+  }
+}
+
+---------------------------------------------------------------------------------------
+
+// export function run(input) {
+//   const cartLines = input.cart?.lines ?? [];
+
+//   const targets = cartLines
+//     .filter((line) => line.merchandise.__typename === "ProductVariant" && line.merchandise.product.hasAnyTag === true)
+//     .map((line) => ({
+//       productVariant: {
+//         id: /** @type {import("../generated/api").ProductVariant} */ (line.merchandise).id,
+//       },
+//     }));
+
+//   if(targets.length === 0) {
+//     return EMPTY_DISCOUNT;
+//   }
+
+//   return {
+//     discounts: [
+//       {
+//         targets: targets,
+//         value: {
+//           percentage: {
+//             value: "50"
+//           }
+//         },
+//         message: "50% Discount on Each Product with Limited Edition Tag"
+//       }
+//     ],
+//     discountApplicationStrategy: DiscountApplicationStrategy.All
+//   }
+// }
+
+-----------------------------------------------------------------------------------
+
+GRAPHQL FILE:
+
+query RunInput {
+  cart {
+    lines {
+      id
+      quantity
+      cost {
+        totalAmount {
+          amount
+        }
+      }
+      merchandise {
+        __typename
+        ... on ProductVariant {
+          id
+          product {
+            hasAnyTag(tags: ["Limited Edition"])
+          }
+        }
+      }
+    }
+  }
+}
+
+----------------------------------------------------------------------------------------
+
+TOML FILE:
+
+# Learn more about configuring your app at https://shopify.dev/docs/apps/tools/cli/configuration
+
+client_id = "0ee12262d5019d0007c092545750ec92"
+name = "product-discounts"
+handle = "product-discounts-25"
+application_url = "https://shopify.dev/apps/default-app-home"
+embedded = true
+
+[build]
+include_config_on_deploy = true
+
+[webhooks]
+api_version = "2025-04"
+
+[access_scopes]
+# Learn more at https://shopify.dev/docs/apps/tools/cli/configuration#access_scopes
+scopes = "read_discounts, write_discounts"
+
+[auth]
+redirect_urls = [ "https://shopify.dev/apps/default-app-home/api/auth" ]
+
+[pos]
+embedded = false
